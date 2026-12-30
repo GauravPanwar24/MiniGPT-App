@@ -1,9 +1,9 @@
 
 import { useState, useRef, useEffect } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
 import "./App.css";
 
-type ModelType = "base" | "v7" | "v7_1";
+type ModelType = "base" | "v7" | "v7_1" | "cloud-qwen";
 
 type Message = {
   role: "user" | "assistant";
@@ -21,10 +21,14 @@ type Conversation = {
 
 const API_URL = "http://127.0.0.1:8000";
 
+const CLOUD_QWEN_URL =
+    "https://patient-credit-c11dminigpt-api.panwargaurav24.workers.dev";
+
 const modelNames: Record<ModelType, string> = {
   base: "Qwen 2.5 Base",
   v7: "MiniGPT V7",
   v7_1: "MiniGPT V7.1",
+  "cloud-qwen": "Cloud Qwen 3.8-27B",
 };
 
 function App() {
@@ -107,7 +111,7 @@ function App() {
 
   // Delete a saved conversation.
   const handleDeleteConversation = async (
-      event: React.MouseEvent<HTMLButtonElement>,
+      event: MouseEvent<HTMLButtonElement>,
       id: number
   ) => {
     event.stopPropagation();
@@ -142,7 +146,7 @@ function App() {
     }
   };
 
-  // Send a message to MiniGPT.
+  // Send a message to the selected model.
   const handleSend = async () => {
     const text = input.trim();
 
@@ -159,6 +163,44 @@ function App() {
     setLoading(true);
 
     try {
+      // Cloudflare Workers AI: Cloud Qwen 3.8-27B.
+      if (selectedModel === "cloud-qwen") {
+        const response = await fetch(CLOUD_QWEN_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            messages: updatedMessages.slice(-12),
+          }),
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => null);
+
+          throw new Error(
+              errorData?.error ||
+              `Cloud Qwen server error: ${response.status}`
+          );
+        }
+
+        const data = await response.json();
+
+        const reply = data?.choices?.[0]?.message?.content;
+
+        if (typeof reply !== "string" || !reply.trim()) {
+          throw new Error("Cloud Qwen returned an empty response.");
+        }
+
+        setMessages((current) => [
+          ...current,
+          { role: "assistant", content: reply },
+        ]);
+
+        return;
+      }
+
+      // Existing MiniGPT FastAPI backend.
       const response = await fetch(`${API_URL}/api/chat`, {
         method: "POST",
         headers: {
@@ -187,16 +229,13 @@ function App() {
         conversation_id: number;
       } = await response.json();
 
-      // Store the conversation ID returned by the backend.
       setConversationId(data.conversation_id);
 
-      // Display the assistant response.
       setMessages((current) => [
         ...current,
         { role: "assistant", content: data.reply },
       ]);
 
-      // Refresh sidebar history.
       await loadConversations();
     } catch (err) {
       const errorMessage =
@@ -336,11 +375,14 @@ function App() {
                         <option value="base">Qwen 2.5 Base</option>
                         <option value="v7">MiniGPT V7</option>
                         <option value="v7_1">MiniGPT V7.1</option>
+                        <option value="cloud-qwen">
+                          Cloud Qwen 3.8-27B
+                        </option>
                       </select>
 
                       <small>
                         Switch between the original model and your fine-tuned
-                        versions.
+                        versions, or use Cloud Qwen.
                       </small>
                     </div>
 
@@ -450,6 +492,9 @@ function App() {
                         <option value="base">Qwen Base</option>
                         <option value="v7">MiniGPT V7</option>
                         <option value="v7_1">MiniGPT V7.1</option>
+                        <option value="cloud-qwen">
+                          Cloud Qwen 3.8-27B
+                        </option>
                       </select>
                     </div>
                 )}
