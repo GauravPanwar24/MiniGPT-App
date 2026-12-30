@@ -19,22 +19,47 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Persistent visitor identity
+  const [visitorId] = useState(() => {
+    const key = "minigpt_visitor_id";
+    let id = localStorage.getItem(key);
+
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(key, id);
+    }
+
+    return id;
+  });
+
+  // Unique ID for each conversation
+  const [conversationId, setConversationId] =
+      useState<string | null>(null);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    messagesEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+    });
   }, [messages, loading]);
 
   const handleNewChat = () => {
     setMessages([]);
     setInput("");
     setError("");
+    setConversationId(null);
   };
 
   const handleSend = async () => {
     const text = input.trim();
 
     if (!text || loading) return;
+
+    const activeConversationId =
+        conversationId || crypto.randomUUID();
+
+    setConversationId(activeConversationId);
 
     const updatedMessages: Message[] = [
       ...messages,
@@ -53,6 +78,8 @@ function App() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
+          visitorId,
+          conversationId: activeConversationId,
           messages: updatedMessages.slice(-12),
         }),
       });
@@ -115,15 +142,24 @@ function App() {
 
           <div className="sidebar-section">
             <p className="section-label">WORKSPACE</p>
-            <div className="sidebar-item active">◈ &nbsp; Chat</div>
-            <div className="sidebar-item">◷ &nbsp; History</div>
-            <div className="sidebar-item">⚙ &nbsp; Settings</div>
+            <div className="sidebar-item active">
+              ◈ &nbsp; Chat
+            </div>
+            <div className="sidebar-item">
+              ◷ &nbsp; History
+            </div>
+            <div className="sidebar-item">
+              ⚙ &nbsp; Settings
+            </div>
           </div>
 
           <div className="history-section">
             <p className="section-label">CURRENT SESSION</p>
+
             {messages.length === 0 ? (
-                <p className="history-empty">No messages yet.</p>
+                <p className="history-empty">
+                  No messages yet.
+                </p>
             ) : (
                 <p className="history-empty">
                   {messages.filter((m) => m.role === "user").length} messages
@@ -149,7 +185,7 @@ function App() {
 
             <div className="status">
               <span className="status-dot"></span>
-              Cloud AI Environment
+              MiniGPT Online
             </div>
           </header>
 
@@ -166,18 +202,15 @@ function App() {
                     <h1>Meet MiniGPT.</h1>
 
                     <p className="welcome-description">
-                      Your personal AI assistant,Start a conversation
-                      with MiniGPT V7.2.
+                      Your personal AI assistant, ready to help.
                     </p>
 
                     <div className="model-panel">
                       <label>YOUR MODEL</label>
+
                       <div className="model-display">
                         {MODEL_NAME}
                       </div>
-                      <small>
-                        Powered by Cloudflare Workers AI.
-                      </small>
                     </div>
 
                     <div className="suggestion-grid">
@@ -307,6 +340,11 @@ function App() {
 
                 <p className="input-hint">
                   Press Enter to send · Shift + Enter for a new line
+                </p>
+
+                <p className="privacy-notice">
+                  Your conversations are stored and may be reviewed
+                  by the MiniGPT administrator.
                 </p>
               </div>
 
